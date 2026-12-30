@@ -1,0 +1,36 @@
+name: Supabase keep-alive
+
+# Consulta o banco todo dia para o projeto gratuito do Supabase não ser pausado
+# por inatividade. Requer a variável de repositório BACKEND_URL
+# (Settings > Secrets and variables > Actions > Variables).
+on:
+  schedule:
+    - cron: "17 9 * * *" # 06:17 em Brasília
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+jobs:
+  ping:
+    # Sem a variável (ex.: no repositório de portfólio), o job é ignorado.
+    if: vars.BACKEND_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Consultar o banco pela API
+        env:
+          BACKEND_URL: ${{ vars.BACKEND_URL }}
+        # As novas tentativas cobrem o tempo de o servidor "acordar".
+        run: |
+          curl --fail --silent --show-error \
+            --max-time 90 --retry 4 --retry-delay 15 --retry-all-errors \
+            "${BACKEND_URL%/}/test-db"
+
+      # O GitHub desativa agendamentos após 60 dias sem atividade em
+      # repositórios públicos; reativar o workflow evita isso.
+      - name: Manter o agendamento ativo
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/supabase-keepalive.yml/enable"
